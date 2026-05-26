@@ -1,0 +1,15 @@
+[
+  {
+    "Name": "Новый профиль",
+    "Projects": [
+      {
+        "Path": "BackEnd\\BackEnd.csproj",
+        "Action": "Start"
+      },
+      {
+        "Path": "FrontEnd\\FrontEnd\\FrontEnd.csproj",
+        "Action": "Start"
+      }
+    ]
+  }
+]

@@ -1,0 +1,151 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@inject HttpClient Http
+@inject NavigationManager Navigation
+@inject FrontEnd.Services.AuthService AuthService
+
+@using BackEnd.Dto.RecipeDto
+
+<div class="yummy-page-container">
+    <div class="yummy-page-header">
+        <h1 class="yummy-main-title">Рецепти</h1>
+        <p class="yummy-subtitle">
+            Знайдіть ідеальну страву або поділіться власним кулінарним шедевром
+        </p>
+    </div>
+    
+    <div class="yummy-search-bar">
+        <div class="search-input-wrapper">
+            <input type="text" @bind="searchQuery" @bind:event="oninput" placeholder="Пошук" class="yummy-input" />
+            
+            <div class="search-icon-block">
+                <i class="fas fa-chevron-down"></i>
+                
+                <select @bind="selectedCategoryName" class="yummy-category-select">
+                    <option value="Усі">Обрати категорію</option>
+                    @foreach (var cat in categories)
+                    {
+                        <option value="@cat.CategoryName">@cat.CategoryName</option>
+                    }
+                </select>
+            </div>
+        </div>
+        <button class="yummy-btn-submit" @onclick="NavigateToCreate">Створити рецепт</button>
+    </div>
+
+    <div class="yummy-feed">
+        @if (recipes == null)
+        {
+            <div class="yummy-loading">Завантаження рецептів...</div>
+        }
+        else if (!FilteredRecipes.Any())
+        {
+            <div class="yummy-empty">Нічого не знайдено за цим запитом</div>
+        }
+        else
+        {
+            @foreach (var currentRecipe in FilteredRecipes)
+            {
+                <RecipeCard Recipe="currentRecipe" OnRecipeDeleted="RefreshRecipesAsync" />
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private List<RecipeDto>? recipes;
+    private List<CategoryDto> categories = new();
+    
+    private string searchQuery = "";
+    private string selectedCategoryName = "Усі";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var categoriesTask = Http.GetFromJsonAsync<List<CategoryDto>>("api/Recipe/get-categories");
+            var loadRecipesTask = RefreshRecipesAsync();
+            await Task.WhenAll(categoriesTask, loadRecipesTask);
+            var loadedCats = await categoriesTask;
+            if (loadedCats != null)
+            {
+                categories = loadedCats;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+    }
+
+    private async Task RefreshRecipesAsync()
+    {
+        try
+        {
+            recipes = await Http.GetFromJsonAsync<List<RecipeDto>>("api/Recipe");
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+    }
+
+    private IEnumerable<RecipeDto> FilteredRecipes
+    {
+        get
+        {
+            if (recipes == null)
+                return new List<RecipeDto>();
+
+            return recipes.Where(r =>
+                r.Title.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) &&
+                (selectedCategoryName == "Усі" || string.Equals(r.CategoryName, selectedCategoryName, StringComparison.OrdinalIgnoreCase))
+            );
+        }
+    }
+
+    private void NavigateToCreate()
+    {
+        if (AuthService.IsUserLoggedIn())
+        {
+            Navigation.NavigateTo("/recipe/create");
+        }
+        else
+        {
+            Navigation.NavigateTo("/login");
+        }
+    }
+
+    public class CategoryDto
+    {
+        public int Id { get; set; }
+        public string CategoryName { get; set; } = string.Empty;
+    }
+}
+
+<style>
+    .yummy-page-header {
+        margin-bottom: 25px;
+        padding-left: 4px;
+    }
+
+    .yummy-main-title {
+        font-size: 2.2rem;
+        font-weight: 700;
+        color: #18181b;
+        margin: 0;
+        letter-spacing: -0.02em;
+    }
+
+    .yummy-subtitle {
+        color: #71717a;
+        margin-top: 5px;
+        margin-bottom: 0;
+        font-size: 1rem;
+    }
+
+    .search-icon-block {
+        position: relative;
+    }
+</style>

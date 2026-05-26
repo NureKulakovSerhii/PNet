@@ -1,0 +1,59 @@
+﻿@page "/login"
+@inject FrontEnd.Services.AuthService AuthService
+@inject NavigationManager Navigation
+@using BackEnd.Dto.AuthDto
+
+<div class="auth-container">
+    <div class="auth-box">
+        <h3 class="auth-title">Вхід до системи</h3>
+        
+        <div class="auth-form-group">
+            <label class="auth-label">Електронна пошта</label>
+            <input type="email" @bind="email" class="auth-input-clean" placeholder="example@mail.com" />
+        </div>
+        
+        <div class="auth-form-group">
+            <label class="auth-label">Пароль</label>
+            <input type="password" @bind="password" class="auth-input-clean" placeholder="••••••••" />
+        </div>
+        
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <p class="auth-error-text">@errorMessage</p>
+        }
+
+        <button class="auth-btn-submit" @onclick="HandleLogin">Увійти</button>
+        
+        <div class="auth-footer-link">
+            <span>Ще не маєте аккаунту?</span>
+            <a href="/register">Зареєструватися</a>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string email = "";
+    private string password = "";
+    private string errorMessage = "";
+
+    private async Task HandleLogin()
+    {
+        errorMessage = "";
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+        {
+            errorMessage = "Будь ласка, заповніть усі поля.";
+            return;
+        }
+        var dto = new LoginDto(email, password);
+        var result = await AuthService.LoginAsync(dto);
+
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo("/");
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage ?? "Помилка входу";
+        }
+    }
+}

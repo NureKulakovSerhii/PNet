@@ -1,0 +1,67 @@
+﻿@page "/register"
+@inject FrontEnd.Services.AuthService AuthService
+@inject NavigationManager Navigation
+@using BackEnd.Dto.AuthDto
+
+<div class="auth-container">
+    <div class="auth-box">
+        <h3 class="auth-title">Реєстрація аккаунту</h3>
+        
+        <div class="auth-form-group">
+            <label class="auth-label">Ім'я</label>
+            <input type="text" @bind="firstName" class="auth-input-clean" placeholder="Іван" />
+        </div>
+        <div class="auth-form-group">
+            <label class="auth-label">Прізвище</label>
+            <input type="text" @bind="lastName" class="auth-input-clean" placeholder="Іванов" />
+        </div>
+        <div class="auth-form-group">
+            <label class="auth-label">Електронна пошта</label>
+            <input type="email" @bind="email" class="auth-input-clean" placeholder="example@mail.com" />
+        </div>
+        <div class="auth-form-group">
+            <label class="auth-label">Пароль</label>
+            <input type="password" @bind="password" class="auth-input-clean" placeholder="••••••••" />
+        </div>
+        
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <p class="auth-error-text">@errorMessage</p>
+        }
+        <button class="auth-btn-submit" @onclick="HandleRegister">Зареєструватися</button>
+        
+        <div class="auth-footer-link">
+            <span>Вже є аккаунт?</span>
+            <a href="/login">Увійти</a>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string firstName = "";
+    private string lastName = "";
+    private string email = "";
+    private string password = "";
+    private string errorMessage = "";
+    private async Task HandleRegister()
+    {
+        errorMessage = "";
+        if (string.IsNullOrWhiteSpace(firstName) || string.IsNullOrWhiteSpace(lastName) ||
+            string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+        {
+            errorMessage = "Усі поля є обов'язковими.";
+            return;
+        }
+        var dto = new RegisterDto(email, password, firstName, lastName);
+        var result = await AuthService.RegisterAsync(dto);
+
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo("/login");
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage ?? "Помилка при реєстрації";
+        }
+    }
+}

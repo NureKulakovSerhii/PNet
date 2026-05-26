@@ -1,0 +1,33 @@
+﻿@using BackEnd.Dto.RecipeDto
+@using BackEnd.Dto.ReviewDtos
+
+<div class="yummy-review-card">
+    <div class="review-card-header">
+        <div class="review-author-info">
+            <span class="review-author-name">@Review.AuthorName</span>
+            <span class="review-date">@Review.CreatedAt.ToString("dd.MM.yyyy HH:mm")</span>
+        </div>
+        <div class="review-rating-stars">
+            @for (int i = 1; i <= 5; i++)
+            {
+                if (i <= Review.Rating)
+                {
+                    <i class="fas fa-star star-filled"></i>
+                }
+                else
+                {
+                    <i class="far fa-star star-empty"></i>
+                }
+            }
+        </div>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Review.Comment))
+    {
+        <p class="review-comment-text">@Review.Comment</p>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public ReviewDto Review { get; set; } = new();
+}

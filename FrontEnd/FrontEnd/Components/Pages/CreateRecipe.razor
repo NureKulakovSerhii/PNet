@@ -1,0 +1,369 @@
+﻿@page "/recipe/create"
+@rendermode InteractiveServer
+@inject HttpClient Http
+@inject NavigationManager Navigation
+@inject FrontEnd.Services.AuthService AuthService
+@using BackEnd.Dto.RecipeDto
+
+<div class="yummy-page-container">
+    <div class="create-recipe-box">
+        <h3 class="create-title">Створення нового рецепту</h3>
+
+        @if (!AuthService.IsUserLoggedIn())
+        {
+            <p class="auth-error-text">Для створення рецепту потрібно авторизуватися.</p>
+        }
+        else
+        {
+            <div class="form-grid">
+                <div class="auth-form-group">
+                    <label class="auth-label">Назва рецепту</label>
+                    <input type="text" @bind="title" class="auth-input-clean" placeholder="Наприклад, Сирники класичні" />
+                </div>
+
+                <div class="auth-form-group">
+                    <label class="auth-label">Зображення страви</label>
+                    <div class="file-upload-wrapper">
+                        <InputFile OnChange="HandleFileSelected" accept=".jpg,.jpeg,.png" class="auth-file-input" />
+                    </div>
+                    
+                    @if (!string.IsNullOrEmpty(imageUrl))
+                    {
+                        <div class="image-preview-box">
+                            <img src="@imageUrl" alt="Прев'ю" class="uploaded-preview" />
+                        </div>
+                    }
+                </div>
+
+                <div class="form-row-2col">
+                    <div class="auth-form-group">
+                        <label class="auth-label">Час приготування (хв)</label>
+                        <input type="number" @bind="cookingTime" class="auth-input-clean" min="1" />
+                    </div>
+                    <div class="auth-form-group">
+                        <label class="auth-label">Категорія страви</label>
+                        <select @bind="categoryId" class="auth-input-clean">
+                            @foreach (var cat in categories)
+                            {
+                                <option value="@cat.Id">@cat.CategoryName</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <div class="auth-form-group">
+                    <label class="auth-label">Короткий опис</label>
+                    <textarea @bind="description" class="auth-textarea-clean" rows="2" placeholder="Коротко про страву..."></textarea>
+                </div>
+
+                <div class="auth-form-group">
+                    <label class="auth-label">Інструкція приготування</label>
+                    <textarea @bind="instructions" class="auth-textarea-clean" rows="5" placeholder="Крок 1..."></textarea>
+                </div>
+            </div>
+
+            <hr class="form-divider" />
+            <h4 class="section-subtitle">Інгредієнти рецепту</h4>
+
+            <div class="ingredient-picker-zone">
+                <div class="picker-inputs">
+                    
+                    <div class="search-rel-container" @onfocusout="HandleFocusOut">
+                        <label class="auth-label">Оберіть інгредієнт</label>
+                        <input type="text"
+                               @bind="ingredientSearchQuery"
+                               @bind:event="oninput"
+                               @onfocus="OpenDropdown"
+                               class="auth-input-clean dropdown-trigger"
+                               placeholder="Почніть вводити назву продукту..." />
+
+                        @if (isDropdownOpen)
+                        {
+                            <div class="ingredients-dropdown">
+                                @if (FilteredIngredients == null || !FilteredIngredients.Any())
+                                {
+                                    <div class="dropdown-item no-hover">Нічого не знайдено</div>
+                                }
+                                else
+                                {
+                                    @foreach (var ing in FilteredIngredients.Take(10))
+                                    {
+                                        <div class="dropdown-item @(selectedIngredient?.Id == ing.Id ? "dropdown-item-selected" : "")"
+                                             @onclick="() => SelectIngredient(ing)"
+                                             @onclick:preventDefault>
+                                            <span class="ing-item-name">@ing.Name</span>
+                                            <span class="dropdown-ing-cal">@ing.CaloriesPer100g ккал/100г</span>
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <div class="amount-actions-block">
+                        <label class="auth-label">Вага</label>
+                        <div class="input-with-btn">
+                            <input type="text" @bind="currentAmount" class="auth-input-clean amount-input"
+                                   placeholder="Кількість (г)" />
+                            <button type="button" class="btn-secondary-clean" @onclick="AddIngredientToList">
+                                Додати
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                @if (selectedIngredientsList.Any())
+                {
+                    <div class="added-ingredients-list">
+                        @foreach (var item in selectedIngredientsList)
+                        {
+                            <div class="added-ing-row">
+                                <div>
+                                    <span class="added-ing-title">@item.IngredientName</span>
+                                    <span class="added-ing-subtext">(@item.CaloriesPer100g ккал/100г)</span>
+                                </div>
+                                <div class="added-ing-actions">
+                                    <span class="added-weight">@item.Amount г</span>
+                                    <button type="button" class="btn-delete-row"
+                                            @onclick="() => RemoveIngredientFromList(item)">
+                                        ×
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            @if (!string.IsNullOrEmpty(statusMessage))
+            {
+                <p class="auth-error-text status-alert">@statusMessage</p>
+            }
+
+            <div class="form-actions">
+                <button class="auth-btn-submit" @onclick="SubmitRecipe">Зберегти рецепт</button>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private string title = "";
+    private string description = "";
+    private string instructions = "";
+    private int cookingTime = 30;
+    private string? imageUrl;
+    private int categoryId;
+
+    private List<CategoryDto> categories = new();
+    private List<IngredientDto> allIngredients = new();
+
+    private string ingredientSearchQuery = "";
+    private string currentAmount = "";
+    private IngredientDto? selectedIngredient;
+
+    private List<SelectedIngredientModel> selectedIngredientsList = new();
+    private string statusMessage = "";
+    private bool isDropdownOpen = false;
+
+    private IEnumerable<IngredientDto> FilteredIngredients =>
+        string.IsNullOrWhiteSpace(ingredientSearchQuery)
+            ? allIngredients
+            : allIngredients.Where(i => i.Name.Contains(ingredientSearchQuery, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var loadedCategories = await Http.GetFromJsonAsync<List<CategoryDto>>("api/Recipe/get-categories");
+            if (loadedCategories != null)
+            {
+                categories = loadedCategories;
+                if (categories.Any())
+                {
+                    categoryId = categories.First().Id;
+                }
+            }
+
+            var loadedIngredients = await Http.GetFromJsonAsync<List<IngredientDto>>("api/Recipe/get-ingredients");
+            if (loadedIngredients != null)
+            {
+                allIngredients = loadedIngredients;
+            }
+        }
+        catch (Exception ex)
+        {
+            statusMessage = "Помилка завантаження даних із сервера.";
+        }
+    }
+
+    private async Task HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file != null)
+        {
+            try
+            {
+                long maxFileSize = 1024 * 1024 * 5;
+
+                using var stream = file.OpenReadStream(maxFileSize);
+                using var memoryStream = new MemoryStream();
+                await stream.CopyToAsync(memoryStream);
+
+                var buffer = memoryStream.ToArray();
+                var fileType = file.ContentType;
+
+                imageUrl = $"data:{fileType};base64,{Convert.ToBase64String(buffer)}";
+                statusMessage = "";
+            }
+            catch (Exception ex)
+            {
+                statusMessage = "Не вдалося завантажити файл. Можливо, він занадто великий.";
+            }
+        }
+    }
+
+    private void OpenDropdown()
+    {
+        isDropdownOpen = true;
+        statusMessage = "";
+    }
+
+    private async Task HandleFocusOut(FocusEventArgs e)
+    {
+        await Task.Delay(150);
+        isDropdownOpen = false;
+    }
+
+    private void SelectIngredient(IngredientDto ing)
+    {
+        selectedIngredient = ing;
+        ingredientSearchQuery = ing.Name;
+        isDropdownOpen = false;
+        StateHasChanged();
+    }
+
+    private void AddIngredientToList()
+    {
+        if (selectedIngredient == null || string.IsNullOrWhiteSpace(currentAmount))
+        {
+            statusMessage = "Оберіть продукт зі списку та вкажіть його вагу.";
+            return;
+        }
+
+        if (selectedIngredientsList.Any(i => i.IngredientId == selectedIngredient.Id))
+        {
+            statusMessage = "Цей продукт вже додано.";
+            return;
+        }
+
+        selectedIngredientsList.Add(new SelectedIngredientModel
+        {
+            IngredientId = selectedIngredient.Id,
+            IngredientName = selectedIngredient.Name,
+            CaloriesPer100g = selectedIngredient.CaloriesPer100g,
+            Amount = currentAmount
+        });
+
+        currentAmount = "";
+        ingredientSearchQuery = "";
+        selectedIngredient = null;
+        statusMessage = "";
+    }
+
+    private void RemoveIngredientFromList(SelectedIngredientModel item)
+    {
+        selectedIngredientsList.Remove(item);
+    }
+
+    private async Task SubmitRecipe()
+    {
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(description) || string.IsNullOrWhiteSpace(instructions))
+        {
+            statusMessage = "Будь ласка, заповніть обов'язкові поля.";
+            return;
+        }
+
+        var mappedIngredients = new List<RecipeIngredientDto>();
+
+        foreach (var item in selectedIngredientsList)
+        {
+            var normalizedAmount = item.Amount.Replace(',', '.');
+            if (decimal.TryParse(normalizedAmount, System.Globalization.CultureInfo.InvariantCulture, out decimal parsedAmount))
+            {
+                mappedIngredients.Add(new RecipeIngredientDto
+                {
+                    IngredientId = item.IngredientId,
+                    Amount = parsedAmount
+                });
+            }
+            else
+            {
+                statusMessage = $"Кількість для '{item.IngredientName}' має бути числом.";
+                return;
+            }
+        }
+
+        var saveDto = new SaveRecipeDto
+        {
+            Title = title,
+            Description = description,
+            Instructions = instructions,
+            CookingTime = cookingTime,
+            ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? "string" : imageUrl,
+            CategoryId = categoryId,
+            Ingredients = mappedIngredients
+        };
+
+        try
+        {
+            var options = new System.Text.Json.JsonSerializerOptions
+            {
+                PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase
+            };
+            var response = await Http.PostAsJsonAsync("api/Recipe/create-recipe", saveDto, options);
+
+            if (response.IsSuccessStatusCode)
+            {
+                Navigation.NavigateTo("/");
+            }
+            else
+            {
+                var errorContent = await response.Content.ReadAsStringAsync();
+                statusMessage = errorContent;
+            }
+        }
+        catch (Exception ex)
+        {
+            statusMessage = ex.Message;
+        }
+    }
+
+    private class SelectedIngredientModel
+    {
+        public int IngredientId { get; set; }
+        public string IngredientName { get; set; } = "";
+        public int CaloriesPer100g { get; set; }
+        public string Amount { get; set; } = "";
+    }
+
+    public class CategoryDto
+    {
+        public int Id { get; set; }
+        public string CategoryName { get; set; } = string.Empty;
+        public string? ImageUrl { get; set; }
+    }
+}
+
+<style>
+    .image-preview-box {
+        margin-top: 10px;
+    }
+
+    .uploaded-preview {
+        max-width: 200px;
+        max-height: 150px;
+        border-radius: 8px;
+        object-fit: cover;
+    }
+</style>

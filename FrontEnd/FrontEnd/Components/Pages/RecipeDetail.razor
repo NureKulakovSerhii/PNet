@@ -1,0 +1,197 @@
+﻿@page "/recipe/{Id:int}"
+@rendermode InteractiveServer
+
+@inject HttpClient Http
+@inject NavigationManager Navigation
+@inject FrontEnd.Services.AuthService AuthService
+@using BackEnd.Dto.RecipeDto
+@using FrontEnd.Components
+@using System.Text.Json
+
+<div class="recipe-detail-container">
+    @if (recipe == null)
+    {
+        @if (isNotFound)
+        {
+            <div class="error-box">
+                <h3>Рецепт не знайдено</h3>
+                <button @onclick="GoHome">На головну</button>
+            </div>
+        }
+        else
+        {
+            <div class="loading-status">Завантаження деталей рецепту...</div>
+        }
+    }
+    else
+    {
+        <div class="recipe-container">
+            <button class="back-button" @onclick="GoHome">← </button>
+            <div class="recipe-header">
+                <h1 class="recipe-title">@recipe.Title</h1>
+                <div class="recipe-category">@recipe.CategoryName</div>
+            </div>
+
+            <div class="recipe-grid-layout">
+                <div class="main-info-column">
+                    @if (!string.IsNullOrEmpty(recipe.Description))
+                    {
+                        <div class="recipe-description-section">
+                            <h3>Опис:</h3>
+                            <div class="recipe-description-text">
+                                @((MarkupString)recipe.Description.Replace("\n", "<br>"))
+                            </div>
+                        </div>
+                    }
+                    <div class="recipe-ingredients-section">
+                        <h3>Інгредієнти:</h3>
+                        <ul class="ingredients-list">
+                            @foreach (var ing in recipe.Ingredients)
+                            {
+                                <li>
+                                    <span class="ingredient-name">@ing.Name:</span>
+                                    @ing.Amount.ToString("0.##") @(ing.UnitStr == "Gram" ? "грам" : ing.UnitStr)
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                    <div class="recipe-instructions-section">
+                        <h3>Інструкції приготування:</h3>
+                        <div class="recipe-instructions">
+                            @((MarkupString)recipe.Instructions.Replace("\n", "<br>"))
+                        </div>
+                    </div>
+
+                    <div class="recipe-meta-bottom">
+                        <div class="meta-line">
+                            <strong>Час приготування:</strong> @recipe.CookingTime хвилин
+                        </div>
+                        <div class="meta-line">
+                            <strong>Оцінка:</strong> (@recipe.AverageRating.ToString("0.0"))
+                        </div>
+                    </div>
+                </div>
+
+                <div class="side-info-column">
+                    <div class="review-button-wrapper" style="margin-top: auto;">
+                        <button class="review-btn" @onclick="ScrollToReviewForm">
+                            Залишити відгук
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="review-section" class="reviews-wrapper">
+                <h2>Відгуки користувачів (@recipe.Reviews.Count)</h2>
+                @if (AuthService.IsUserLoggedIn())
+                {
+                    <div class="review-form-container">
+                        <div class="form-group">
+                            <label>Ваша оцінка (1-5):</label>
+                            <input type="number" @bind="newReviewRating" min="1" max="5" />
+                        </div>
+                        <div class="form-group">
+                            <label>Коментар:</label>
+                            <textarea @bind="newReviewComment" rows="3"></textarea>
+                        </div>
+                        <button class="btn-send-review" @onclick="SubmitReview">Відправити відгук</button>
+                        @if (!string.IsNullOrEmpty(reviewStatusMessage))
+                        {
+                            <p class="error-text">@reviewStatusMessage</p>
+                        }
+                    </div>
+                }
+                @if (recipe.Reviews == null || !recipe.Reviews.Any())
+                {
+                    <p class="no-reviews">Наразі немає жодного відгуку.</p>
+                }
+                else
+                {
+                    <div class="reviews-list">
+                        @foreach (var currentReview in recipe.Reviews)
+                        {
+                            <ReviewCard Review="currentReview" />
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private RecipeDetailDto? recipe;
+    private bool isNotFound = false;
+    private int newReviewRating = 5;
+    private string newReviewComment = "";
+    private string reviewStatusMessage = "";
+
+    protected override async Task OnParametersSetAsync() => await RefreshRecipeDataAsync();
+
+    private async Task RefreshRecipeDataAsync()
+    {
+        try
+        {
+            isNotFound = false;
+            var response = await Http.GetAsync($"api/Recipe/{Id}");
+            if (response.IsSuccessStatusCode)
+                recipe = await response.Content.ReadFromJsonAsync<RecipeDetailDto>();
+            else if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                isNotFound = true;
+        }
+        catch
+        {
+            isNotFound = true;
+        }
+    }
+
+    private async Task SubmitReview()
+    {
+        reviewStatusMessage = "";
+        if (newReviewRating < 1 || newReviewRating > 5) return;
+        var leaveReviewDto = new LeaveReviewDto
+        {
+            Rating = newReviewRating,
+            Comment = string.IsNullOrWhiteSpace(newReviewComment) ? null : newReviewComment
+        };
+        try
+        {
+            var response = await Http.PostAsJsonAsync($"api/Reviews?recipeId={Id}", leaveReviewDto,
+                new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+
+            if (response.IsSuccessStatusCode)
+            {
+                newReviewComment = "";
+                newReviewRating = 5;
+                await RefreshRecipeDataAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            reviewStatusMessage = "Не вдалося відправити відгук.";
+        }
+    }
+
+    private void GoHome() => Navigation.NavigateTo("/");
+
+    @inject IJSRuntime JS
+    private async Task ScrollToReviewForm()
+    {
+        if (!AuthService.IsUserLoggedIn())
+        {
+            Navigation.NavigateTo("/login");
+        }
+        else
+        {
+            await JS.InvokeVoidAsync("eval", "document.getElementById('review-section').scrollIntoView({behavior: 'smooth'})");
+        }
+    }
+
+    public class LeaveReviewDto
+    {
+        public int Rating { get; set; }
+        public string? Comment { get; set; }
+    }
+}

@@ -1,0 +1,143 @@
+﻿@using BackEnd.Dto.RecipeDto
+@inject NavigationManager Navigation
+@inject HttpClient Http
+@inject FrontEnd.Services.AuthService AuthService
+
+<div class="yummy-card-clean" @onclick="NavigateToDetail">
+    <div class="card-content-area">
+        <div>
+            <div class="card-header-inline">
+                <h3 class="recipe-title-clean">@Recipe.Title</h3>
+                <span class="recipe-id-minimal">#@Recipe.Id</span>
+            </div>
+            
+            <div class="recipe-details-block">
+                <p class="recipe-text-line">Категорія: @Recipe.CategoryName</p>
+                <p class="recipe-text-line">Енергетична цінність: @Recipe.TotalCalories ккал</p>
+                <p class="recipe-text-line">Час приготування: @Recipe.CookingTime хв</p>
+                <p class="recipe-text-line">Рейтинг: @Recipe.AverageRating.ToString("F1") / 5</p>
+            </div>
+        </div>
+
+        @if (AuthService.IsUserLoggedIn() && AuthService.IsInRole("Moder"))
+        {
+            <div class="moderator-zone">
+                <button class="auth-btn-submit btn-delete-recipe"
+                        @onclick="DeleteRecipe"
+                        @onclick:stopPropagation>
+                    <i class="fas fa-trash-alt"></i> Видалити
+                </button>
+                
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <span class="error-text-inline">@errorMessage</span>
+                }
+            </div>
+        }
+    </div>
+    
+    <div class="card-image-area">
+        @if (HasValidImage())
+        {
+            <img src="@Recipe.ImageUrl" alt="@Recipe.Title" />
+        }
+        else
+        {
+            <div class="image-clean-stub">
+                <span>Немає фото</span>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public RecipeDto Recipe { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnRecipeDeleted { get; set; }
+    private string errorMessage = "";
+    private bool HasValidImage()
+    {
+        if (string.IsNullOrWhiteSpace(Recipe.ImageUrl) || Recipe.ImageUrl == "string")
+            return false;
+
+        return Recipe.ImageUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+               Recipe.ImageUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+               Recipe.ImageUrl.StartsWith("data:", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void NavigateToDetail()
+    {
+        Navigation.NavigateTo($"/recipe/{Recipe.Id}");
+    }
+    private async Task DeleteRecipe()
+    {
+        errorMessage = "";
+
+        try
+        {
+            var token = AuthService.GetToken();
+            if (!string.IsNullOrEmpty(token))
+            {
+                Http.DefaultRequestHeaders.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            }
+
+            var response = await Http.DeleteAsync($"api/Recipe/{Recipe.Id}");
+            if (response.IsSuccessStatusCode)
+            {
+                await OnRecipeDeleted.InvokeAsync();
+            }
+            else if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
+            {
+                errorMessage = "Немає прав.";
+            }
+            else if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                errorMessage = "Не знайдено.";
+            }
+            else
+            {
+                errorMessage = "Помилка.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+}
+
+<style>
+    .card-content-area {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        height: 100%;
+    }
+
+    .moderator-zone {
+        margin-top: 10px;
+    }
+
+    .btn-delete-recipe {
+        background-color: #dc2626;
+        max-width: 110px;
+        padding: 5px 10px;
+        font-size: 0.8rem;
+        margin: 0;
+        border: none;
+        border-radius: 4px;
+        color: white;
+        cursor: pointer;
+    }
+
+    .error-text-inline {
+        color: #dc2626;
+        font-size: 0.75rem;
+        margin-left: 10px;
+        display: inline-block;
+        vertical-align: middle;
+    }
+</style>
